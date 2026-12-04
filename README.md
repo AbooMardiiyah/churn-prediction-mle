@@ -40,6 +40,47 @@ Run `00_data_split.ipynb` first, then `01_EDA_cleaning.ipynb`.
 If the Kaggle download is blocked on your network, download the CSV by hand from
 <https://www.kaggle.com/datasets/blastchar/telco-customer-churn> and save it as `data/raw/telco_churn.csv`.
 
+## Customer retention workspace (Streamlit)
+
+The UI supports CSV and Excel (`.xlsx`) uploads, data validation, customer risk scores,
+portfolio filters, model explanations, result exports, and an individual customer form.
+Predictions come from FastAPI: `/predict` for individuals and `/batch` for uploaded
+customers. Larger files are sent in groups of up to 100 customers. Completed batches
+are retained when a later request fails, so retrying assesses only the remaining records.
+
+From the project root, use Make to manage the frontend and API with Docker:
+
+```bash
+make start   # Build and start both services in the background
+make stop    # Stop both services
+make status  # Show service status
+make logs    # Follow logs; Ctrl+C exits the log viewer
+make build   # Build images without starting services
+```
+
+Running `make` or `make help` lists the commands without starting anything.
+
+Open **http://localhost:8501**. This uses `Dockerfile.frontend` and
+`requirements-ui.txt`, without installing model training or inference packages in the
+frontend image. Compose sets `CHURN_API_URL=http://api:8000` and waits for a healthy API.
+
+Alternatively, run it locally from the project root:
+
+```bash
+uv pip install --python .venv/bin/python -r requirements-ui.txt
+# Start the API in another terminal:
+# .venv/bin/python -m uvicorn src.api.main:app --host 127.0.0.1 --port 8000
+.venv/bin/python -m streamlit run src/ui/app.py
+```
+
+Use **Explore sample data** to demonstrate the workspace, or download a CSV/Excel
+template under **Upload customers**. The sample contains synthetic customer details,
+and assessments use the actual prediction API. Customer records are sent for scoring
+only when you click an assessment button. Workspace data and results stay in the current
+browser session; refreshing clears session state. **Clear workspace** removes the data.
+For a separately hosted API, set `CHURN_API_URL` before starting Streamlit (local default:
+`http://127.0.0.1:8000`).
+
 ## Project layout
 
 ```

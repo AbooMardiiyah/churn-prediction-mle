@@ -1,0 +1,10 @@
+**
+!Dockerfile
+!requirements-serving.txt
+!src/
+!src/**
+!models/
+!models/week5_serving/
+!models/week5_serving/**
+**/__pycache__/
+**/*.pyc
