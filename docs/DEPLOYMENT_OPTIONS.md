@@ -14,13 +14,16 @@ Browser -> Streamlit -> HTTPS -> FastAPI -> saved XGBoost model
 
 ```bash
 make start   # Build/start the backend and remove any old frontend Docker container
-make ui      # In another terminal: install UI dependencies and run Streamlit
+make ui      # After make start finishes: run Streamlit in this terminal
 ```
 
 Open http://localhost:8501. The UI calls http://localhost:8000.
 Stop the frontend with Ctrl+C in its terminal. `make stop` stops the backend.
 `make ui` installs only the UI requirements into `.venv-ui/`, using Python 3.12.
 The training `.venv/` is separate. No frontend Dockerfile or container is needed.
+See [Getting started](GETTING_STARTED.md) for installing tools, Windows/WSL setup,
+and the separate notebook/training workflow. The included serving model works
+without downloading training data or running notebooks.
 
 ## Files to keep
 
@@ -43,7 +46,7 @@ datasets, caches, `.env` files or `.streamlit/secrets.toml`.
 
 1. Push the deployment files to GitHub. This project's repository is
    `AbooMardiiyah/churn-prediction-mle`; students should use their own copy.
-2. Sign in at https://dashboard.render.com/ with GitHub.
+2. Sign in at [Render](https://dashboard.render.com/) with GitHub.
 3. Select **New > Blueprint**, then the repository and deployment branch.
 4. Review the `churn-api` service from `render.yaml`, choose the Free plan, and deploy.
 5. Copy the service's actual HTTPS URL. Open `/health` and confirm `status: ready`.
@@ -66,7 +69,7 @@ If you previously configured `Dockerfile.api`, change that setting to `Dockerfil
 
 ## 2. Deploy the frontend on Streamlit Community Cloud
 
-1. Sign in at https://share.streamlit.io/ with GitHub.
+1. Sign in at [Streamlit Community Cloud](https://share.streamlit.io/) with GitHub.
 2. Create an app from the **same repository and branch** as the backend.
 3. Main file path: `src/ui/app.py`.
 4. In **Advanced settings**, select **Python 3.12** and set **Secrets**:
@@ -79,6 +82,9 @@ CHURN_API_URL = "https://your-actual-backend.onrender.com"
    UI dependencies, rather than the root training `uv.lock`.
 6. Open the Streamlit URL. Test sample scoring, a single customer, CSV/Excel upload,
    validation, scoring and downloads.
+
+Use the Streamlit URL to share the app with students. The Render URL is the API
+address; it serves `/health`, `/docs`, `/predict` and `/batch`.
 
 The frontend calls the public HTTPS API URL. `localhost` is only for local use;
 Docker service names are not public URLs. The existing local environment variable

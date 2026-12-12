@@ -1,4 +1,4 @@
-"""Export the fitted encoder as JSON; heavy libraries are used only at build time."""
+"""Export serving JSON from fitted training artifacts or extract the XGBoost CPU library."""
 import argparse
 from importlib.metadata import distribution
 import json

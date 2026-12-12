@@ -1,124 +1,136 @@
+# Churn Prediction
 
-# Churn Prediction (end to end)
+A telecom customer retention app with CSV/Excel uploads, an individual customer
+form, churn predictions, model explanations, filters, and result downloads.
+Notebooks, feature engineering, training code and validation reports remain in this
+repository for the course.
+The course follows the production-ready ML approach from The Neural Maze.
 
-Predict which telecom customers are likely to cancel, and turn that into something a retention team can use.
+There is **one backend and one frontend**:
 
-The project is built in public, week by week: notebooks first, then production-style Python modules, tests, an API,
-a UI, and finally deployment. The structure follows the "production-ready ML" approach from The Neural Maze.
-
-## Where we are
-
-| Week | Topic | Status |
+| Component | Local use | Cloud deployment |
 |---|---|---|
-| 1 | Project setup, data download, split, EDA | ✅ `notebooks/00_data_split.ipynb`, `notebooks/01_EDA_cleaning.ipynb` |
-| 2 | Validation (Great Expectations), cleaning, feature engineering | ⏳ |
-| 3 | Baselines and imbalance | ⏳ |
-| 4 | XGBoost, tuning (Optuna), tracking (MLflow) | ⏳ |
-| 5 | Inference pipeline and FastAPI | ⏳ |
-| 6 | UI and first deployment | ⏳ |
-| 7 | Docker, AWS | ⏳ |
-| 8 | CI/CD, monitoring | ⏳ |
+| FastAPI backend | One Docker container | Render, using the same `Dockerfile` |
+| Streamlit frontend | Local Python process | Streamlit Community Cloud |
 
-## Quick start
+The frontend calls the backend over HTTP. There is no frontend Docker image.
 
-You need [uv](https://docs.astral.sh/uv/) and Git. No other setup.
+## Run the app locally
+
+Install **Git, uv, Docker with Compose, and Make** first. See the
+[setup guide](docs/GETTING_STARTED.md) for installation and Windows/WSL instructions.
+The commands below run from the repository root in a Linux/WSL shell.
 
 ```bash
-git clone <this-repo-url>
+git clone https://github.com/AbooMardiiyah/churn-prediction-mle.git
 cd churn-prediction-mle
-
-uv sync                                   # creates .venv and installs everything from uv.lock
-uv run python -m ipykernel install --user --name churn-mle --display-name "Python (churn-mle)"
-
-uv run python -m src.feature_pipeline.load   # downloads the dataset from Kaggle into data/raw/
-uv run pytest                                # run the tests
+make start
+make ui
 ```
 
-Then open the notebooks in VS Code or Jupyter and select the **Python (churn-mle)** kernel.
-Run `00_data_split.ipynb` first, then `01_EDA_cleaning.ipynb`.
+`make start` builds and starts the backend in the background. `make ui` prepares
+`.venv-ui/`, installs the pinned UI dependencies, and runs Streamlit in your terminal.
+You can run these commands in the same terminal, in order.
+The included model in `deploy/model/` lets you try the app without downloading the
+training dataset, running notebooks, or installing the training environment.
 
-If the Kaggle download is blocked on your network, download the CSV by hand from
-<https://www.kaggle.com/datasets/blastchar/telco-customer-churn> and save it as `data/raw/telco_churn.csv`.
+- Frontend: **http://localhost:8501**
+- API documentation: **http://localhost:8000/docs**
+- Backend readiness: **http://localhost:8000/health**
 
-## Customer retention workspace (Streamlit)
+Stop Streamlit with **Ctrl+C**, then run **`make stop`** to stop the backend.
+Starting the UI alone still allows data preparation; predictions require the API.
 
-Deploy the Streamlit UI on Community Cloud and the smaller API on Render from this
-same repository: [step-by-step deployment guide](docs/DEPLOYMENT_OPTIONS.md).
+## Use the workspace
 
-The UI supports CSV and Excel (`.xlsx`) uploads, data validation, customer risk scores,
-portfolio filters, model explanations, result exports, and an individual customer form.
-Predictions come from FastAPI: `/predict` for individuals and `/batch` for uploaded
-customers. Larger files are sent in groups of up to 100 customers. Completed batches
-are retained when a later request fails, so retrying assesses only the remaining records.
+1. Select **Explore sample data**, upload `.csv`/`.xlsx`, or enter one customer.
+2. Review validation issues. Templates contain the 20 required input columns:
+   customer ID plus 19 customer attributes.
+3. Assess customer risk. The backend creates the 29 model features and returns
+   real predictions and their risk-raising signals.
+4. Filter the portfolio, inspect a customer, and download results.
 
-For local use, Docker runs only the backend. Streamlit runs directly on your
-computer in its own UI environment:
+Uploads support up to 20 MB and 10,000 rows. Larger assessments use API batches of
+up to 100 customers. If a later batch fails, completed results remain available
+and retrying scores the remaining customers. Sample input records are synthetic;
+their scores come from the actual model. **Clear workspace** removes session data.
 
-```bash
-make start   # Build/start the single backend; remove the old frontend container
-make ui      # In another terminal: install UI dependencies and run Streamlit
-```
+## Commands
 
-Open **http://localhost:8501**. The UI calls **http://localhost:8000**.
-Stop the UI with **Ctrl+C** in its terminal, then run `make stop` to stop the backend.
-`make build`, `make status`, and `make logs` manage the backend without creating a
-second service. Running `make` lists the commands without starting anything.
+| Command | Action |
+|---|---|
+| `make` | Show help without starting anything |
+| `make start` | Build/start the backend; remove an old frontend Docker container if present |
+| `make ui` | Install UI dependencies and run Streamlit locally; Ctrl+C stops it |
+| `make stop` | Stop the backend |
+| `make build` | Build the backend without starting it |
+| `make status` | Show backend container status |
+| `make logs` | Follow backend logs; Ctrl+C exits the log viewer |
+| `make lock` | Regenerate API and UI pinned requirements from their inputs |
 
-There is one backend Dockerfile and one serving implementation,
-`src/inference_pipeline/predict.py`. It uses the saved XGBoost CPU library directly
-and prepares the same 29 model features. The API image is about 217 MB and excludes
-Streamlit, Pandas, NumPy, SciPy, scikit-learn, notebooks, datasets, and training tools.
-The small deployment bundle lives in `deploy/model/`.
+There is one `Dockerfile`, one `compose.yaml`, and one serving implementation:
+[`src/inference_pipeline/predict.py`](src/inference_pipeline/predict.py).
+The backend uses XGBoost's CPU library directly, including its feature contributions.
+Its image measured about **217 MB on Linux x86-64 with Python 3.12**. It excludes
+Streamlit, scientific Python packages, notebooks, datasets and training tools.
+Image storage and running RAM are separate measurements.
 
-Dependencies are separated by purpose:
+## Dependencies
 
 | Environment | Editable inputs | Pinned installation file |
 |---|---|---|
 | API | `requirements-api.in` | `requirements-api.txt` |
-| Streamlit UI | `src/ui/requirements.in` | `src/ui/requirements.txt` |
+| Streamlit | `src/ui/requirements.in` | `src/ui/requirements.txt` |
 | Training/development | `pyproject.toml` | `uv.lock` |
 
-The `.in` files list direct dependencies; generated `.txt` files include exact
-versions and hashes. After changing runtime inputs, run `make lock` (requires uv).
-The API builder installs only the pinned XGBoost CPU wheel to extract its native
-libraries; its Python dependencies are not installed. The wheel's version and
-accepted hashes are pinned in `Dockerfile`. uv and build dependencies stay outside
-the final image. `make ui` uses `.venv-ui/`, separate from the training `.venv/`.
+The `.in` files list direct dependencies. Generated `.txt` files include exact
+versions and hashes; edit the inputs and run `make lock` to update them together.
+The Docker builder separately pins the XGBoost CPU wheel and its accepted hashes
+in `Dockerfile`, extracts its shared libraries, and leaves build tools outside the
+final image. The UI uses `.venv-ui/`; training uses `.venv/`.
 
-For cloud deployment, Render uses `Dockerfile`; Streamlit Community Cloud runs
-`src/ui/app.py` with its adjacent `requirements.txt`. Set `CHURN_API_URL` in Streamlit
-Secrets to the Render service's public HTTPS URL. See the
-[deployment guide](docs/DEPLOYMENT_OPTIONS.md).
+## Deploy from the same repository
 
-Use **Explore sample data** to demonstrate the workspace, or download a CSV/Excel
-template under **Upload customers**. The sample contains synthetic customer details,
-and assessments use the actual prediction API. Customer records are sent for scoring
-only when you click an assessment button. Workspace data and results stay in the current
-browser session; refreshing clears session state. **Clear workspace** removes the data.
-For a separately hosted API, set `CHURN_API_URL` before starting Streamlit (local default:
-`http://127.0.0.1:8000`).
+Follow the [deployment guide](docs/DEPLOYMENT_OPTIONS.md): deploy the backend on
+Render first, then the frontend on Streamlit Community Cloud. Set `CHURN_API_URL`
+in Streamlit Secrets to the backend's public HTTPS URL. Both services use the same
+GitHub repository and branch with different entrypoints and dependencies.
 
-## Project layout
+For an existing Render service, its Dockerfile path must be **`./Dockerfile`**.
 
-```
+## Training and notebooks
+
+Follow [Training and notebooks](docs/GETTING_STARTED.md#training-and-notebooks)
+for `uv sync`, notebook setup, data download, feature engineering, model training,
+export and tests. Full course tests require the local datasets and fitted artifacts
+created by that workflow. The Docker API and Streamlit environment stay separate.
+
+## Repository layout
+
+```text
 churn-prediction-mle/
-├── configs/                 # YAML configs (validation rules, app settings)   [Week 2+]
-├── data/                    # NOT in git. raw/ and processed/ are created by the code
-├── models/                  # trained models and fitted encoders              [Week 3+]
-├── notebooks/               # exploration, one notebook per step
+├── Dockerfile                 # Only the backend
+├── compose.yaml               # Local backend service
+├── render.yaml                # Render backend configuration
+├── deploy/model/              # Four serving JSON files
+├── docs/                      # Setup and cloud deployment instructions
+├── notebooks/                 # Course notebooks 00–04
+├── reports/                   # Validation reports
+├── data/                      # Local datasets, ignored by Git
+├── models/                    # Training and feature artifacts
 ├── src/
-│   ├── utils/paths.py       # project root and data paths (works on any machine)
-│   ├── feature_pipeline/    # load -> preprocess -> feature engineering
-│   ├── training_pipeline/   # train, tune, evaluate                           [Week 3+]
-│   ├── inference_pipeline/  # predict with saved artefacts                    [Week 5+]
-│   └── api/                 # FastAPI service                                 [Week 5+]
-├── tests/
-└── pyproject.toml           # dependencies (managed with uv)
+│   ├── api/                   # Request schemas and endpoints
+│   ├── feature_pipeline/      # Validation and feature engineering
+│   ├── training_pipeline/     # Training and evaluation
+│   ├── inference_pipeline/    # One serving implementation
+│   ├── ui/                    # Streamlit app and its requirements
+│   └── utils/                 # Project paths
+├── scripts/                   # Serving export and requirement generation
+├── tests/                     # Inference, API, UI and pipeline checks
+└── pyproject.toml / uv.lock   # Training/development dependencies
 ```
 
-## Conventions
-
-- **No hard-coded paths.** Everything comes from `src/utils/paths.py`, which finds the project root by locating `pyproject.toml`.
-- **Data never goes to Git.** It is downloaded by code. See `.gitignore`.
-- **Split first, explore after.** EDA only looks at the training split. The holdout set is used once, at the end.
-- **Notebooks explore, `src/` ships.** Logic proven in a notebook moves into a tested module.
+Keep customer files, local environments, caches and secrets out of Git. The
+`.streamlit/secrets.toml` file is ignored; use the Cloud dashboard for hosted values.
+Reserve the holdout for final evaluation. Notebook work moves into `src/` when it
+becomes part of the application or a reproducible pipeline.

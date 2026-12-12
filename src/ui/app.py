@@ -1,4 +1,4 @@
-"""Launch from the repository root: python -m streamlit run src/ui/app.py."""
+"""Streamlit frontend: run make ui from the repository root; the API runs in Docker."""
 from io import BytesIO
 from pathlib import Path
 from typing import get_args

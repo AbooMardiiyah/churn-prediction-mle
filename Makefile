@@ -16,7 +16,7 @@ help:
 
 start:
 	$(COMPOSE) up -d --build --remove-orphans api
-	@printf '%s\n' 'API docs: http://localhost:8000/docs' 'Run make ui in another terminal for the frontend.'
+	@printf '%s\n' 'API docs: http://localhost:8000/docs' 'Run make ui for the frontend (Ctrl+C stops it).'
 
 ui:
 	uv venv --allow-existing --python 3.12 .venv-ui
