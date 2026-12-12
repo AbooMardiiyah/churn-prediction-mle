@@ -4,8 +4,7 @@ from pathlib import Path
 import joblib
 import numpy as np
 import pandas as pd
-import shap
-from xgboost import XGBClassifier
+from xgboost import DMatrix, XGBClassifier
 from src.utils.paths import MODELS_DIR
 from src.feature_pipeline.preprocess import clean, transform_features, CUSTOMER_COLUMNS, DOMAINS
 
@@ -23,7 +22,6 @@ class Predictor:
         self.model.load_model(bundle_dir / "model.json")
         if self.model.get_booster().feature_names != self.columns:
             raise ValueError("Saved model feature order does not match the manifest.")
-        self.explainer = shap.TreeExplainer(self.model, model_output="raw", feature_perturbation="tree_path_dependent")
 
     def predict(self, records):
         if not 1 <= len(records) <= 100:
@@ -49,13 +47,16 @@ class Predictor:
         cleaned = clean(frame)
         features = transform_features(cleaned, self.encoder, self.columns)
         probabilities = self.model.predict_proba(features)[:, 1]
-        explanation = self.explainer(features)
-        raw = explanation.base_values + explanation.values.sum(axis=1)
+        # XGBoost computes exact TreeSHAP itself; avoid the SHAP/Numba/LLVM runtime.
+        explanation = self.model.get_booster().predict(DMatrix(features), pred_contribs=True)
+        contributions_by_customer = explanation[:, :-1]
+        base_values = explanation[:, -1]
+        raw = base_values + contributions_by_customer.sum(axis=1)
         np.testing.assert_allclose(1 / (1 + np.exp(-raw)), probabilities, atol=1e-5)
         threshold = self.metadata["threshold"]
         results = []
         for i, probability in enumerate(probabilities):
-            contributions = explanation.values[i]
+            contributions = contributions_by_customer[i]
             order = np.argsort(contributions)[::-1]
             factors = [{"feature": self.columns[j], "value": float(features.iloc[i, j]),
                         "shap_log_odds": float(contributions[j])}
@@ -63,7 +64,7 @@ class Predictor:
             results.append({"customerID": str(cleaned.iloc[i]["customerID"]),
                 "churn_probability": float(probability), "prediction": int(probability >= threshold),
                 "threshold": threshold, "model_version": self.metadata["model_version"],
-                "top_risk_factors": factors, "explanation_base_log_odds": float(explanation.base_values[i]),
+                "top_risk_factors": factors, "explanation_base_log_odds": float(base_values[i]),
                 "explanation_score_log_odds": float(raw[i])})
         return results
 

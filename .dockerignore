@@ -1,6 +1,13 @@
 **
 !Dockerfile
 !requirements-serving.txt
+!requirements-common.lock
+!requirements-serving.lock
+!requirements-ui.lock
+!scripts/
+!scripts/prune_runtime.py
+!.streamlit/
+!.streamlit/config.toml
 !src/
 !src/**
 !models/

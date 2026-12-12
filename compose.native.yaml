@@ -1,0 +1,8 @@
+# Opt-in native API with the existing Streamlit image; default Compose is unchanged.
+services:
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile.experiments
+      target: api-native
+    image: churn-api:native

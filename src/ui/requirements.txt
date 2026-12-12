@@ -1,0 +1,4 @@
+# Community Cloud searches beside app.py before the root training uv.lock.
+# Use only the tested UI runtime, with pinned versions and verified hashes.
+--require-hashes
+-r ../../requirements-ui.lock

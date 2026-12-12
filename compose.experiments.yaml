@@ -1,0 +1,19 @@
+# Explicitly opt in with: docker compose -f compose.experiments.yaml build
+services:
+  api-native:
+    build:
+      context: .
+      dockerfile: Dockerfile.experiments
+      target: api-native
+    image: churn-api:native
+  frontend-core:
+    build:
+      context: .
+      dockerfile: Dockerfile.experiments
+      target: frontend-core
+    image: churn-ui:arrow-core
+    environment:
+      CHURN_API_URL: http://api-native:8000
+    depends_on:
+      api-native:
+        condition: service_healthy

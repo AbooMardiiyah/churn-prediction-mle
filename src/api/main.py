@@ -1,8 +1,12 @@
 """Run: uv run uvicorn src.api.main:app --host 127.0.0.1 --port 8000"""
 from contextlib import asynccontextmanager
+import os
 from fastapi import FastAPI, HTTPException
 from src.api.schemas import Customer, BatchRequest, Prediction
-from src.inference_pipeline.predict import Predictor, BUNDLE_DIR
+if os.environ.get("CHURN_INFERENCE_RUNTIME", "python") == "native":
+    from src.inference_pipeline.native import Predictor, BUNDLE_DIR
+else:
+    from src.inference_pipeline.predict import Predictor, BUNDLE_DIR
 
 def create_app(bundle_dir=BUNDLE_DIR):
     @asynccontextmanager

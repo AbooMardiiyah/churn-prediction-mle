@@ -6,3 +6,9 @@ models/**
 # Python caches
 __pycache__/
 *.py[cod]
+
+# Local Streamlit credentials; set hosted values in the Cloud dashboard.
+.streamlit/secrets.toml
+.env
+.env.*
+!.env.example

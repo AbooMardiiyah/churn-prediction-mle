@@ -42,6 +42,9 @@ If the Kaggle download is blocked on your network, download the CSV by hand from
 
 ## Customer retention workspace (Streamlit)
 
+Deploy the Streamlit UI on Community Cloud and the smaller API on Render from this
+same repository: [step-by-step deployment guide](docs/DEPLOYMENT_OPTIONS.md).
+
 The UI supports CSV and Excel (`.xlsx`) uploads, data validation, customer risk scores,
 portfolio filters, model explanations, result exports, and an individual customer form.
 Predictions come from FastAPI: `/predict` for individuals and `/batch` for uploaded
@@ -56,13 +59,33 @@ make stop    # Stop both services
 make status  # Show service status
 make logs    # Follow logs; Ctrl+C exits the log viewer
 make build   # Build images without starting services
+make lock    # Regenerate Docker dependency locks after editing requirements
 ```
 
 Running `make` or `make help` lists the commands without starting anything.
 
-Open **http://localhost:8501**. This uses `Dockerfile.frontend` and
-`requirements-ui.txt`, without installing model training or inference packages in the
-frontend image. Compose sets `CHURN_API_URL=http://api:8000` and waits for a healthy API.
+Open **http://localhost:8501**. One multi-stage `Dockerfile` builds the `api` and
+`frontend` targets. Both inherit the same pinned common dependency layer; each adds
+only its own runtime packages. Compose sets `CHURN_API_URL=http://api:8000` and waits
+for a healthy API. See the [short implementation guide](docs/SHARED_DOCKER_DEPENDENCIES.md).
+
+Serving uses XGBoost's native TreeSHAP contributions, preserving the explanation
+response without deploying standalone SHAP, Numba, or LLVM. Training dependencies
+remain available in the development environment. Final images omit package test
+suites and PyDeck's Jupyter assets; Streamlit and its required runtime libraries remain.
+
+Runtime inputs live in `requirements-common.txt`, `requirements-serving.txt`, and
+`requirements-ui.txt`. Docker installs their checked-in `.lock` files with hash checks.
+After changing inputs, run `make lock` (requires `uv`), then
+`make build`. The locks target Python 3.12 on Linux x86-64.
+
+An optional native API image removes the scientific Python stack while retaining
+the trained model and API contract. See the [size benchmark and opt-in commands](docs/LEAN_RUNTIME_BENCHMARK.md).
+The default `make start` continues to use the standard API.
+
+Cloud deployment uses `Dockerfile.api` and the exported JSON bundle in `deploy/model/`
+for the native API. Streamlit Community Cloud uses `src/ui/app.py` with its adjacent
+`requirements.txt`, and reads the public backend URL from `CHURN_API_URL` in Secrets.
 
 Alternatively, run it locally from the project root:
 
