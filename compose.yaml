@@ -1,20 +1,6 @@
 services:
   api:
-    build:
-      context: .
-      target: api
+    build: .
     image: churn-api:latest
     ports:
       - "127.0.0.1:8000:8000"
-  frontend:
-    build:
-      context: .
-      target: frontend
-    image: churn-ui:latest
-    environment:
-      CHURN_API_URL: http://api:8000
-    depends_on:
-      api:
-        condition: service_healthy
-    ports:
-      - "127.0.0.1:8501:8501"

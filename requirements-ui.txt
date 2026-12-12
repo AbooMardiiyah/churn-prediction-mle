@@ -1,3 +1,0 @@
--r requirements-common.txt
-streamlit==1.68.0
-openpyxl==3.1.5

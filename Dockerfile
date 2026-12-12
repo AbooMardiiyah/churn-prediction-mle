@@ -1,74 +1,35 @@
-# Builder stages download verified wheels; final images install them offline.
+# The only backend image: FastAPI plus the XGBoost CPU library.
 ARG PYTHON_IMAGE=python:3.12-slim
-FROM ${PYTHON_IMAGE} AS common-wheels
+FROM ghcr.io/astral-sh/uv:0.9.9 AS uv-tool
+
+FROM ${PYTHON_IMAGE} AS builder
+COPY --from=uv-tool /uv /usr/local/bin/uv
+ENV UV_LINK_MODE=copy
 WORKDIR /build
-RUN --mount=type=cache,target=/root/.cache/pip \
-    python -m pip install --upgrade --timeout 120 --retries 10 "pip>=25.2,<27"
-COPY requirements-common.lock .
-RUN --mount=type=cache,target=/root/.cache/pip \
-    python -m pip wheel --only-binary=:all: --require-hashes --timeout 120 \
-    --retries 10 --resume-retries 10 --wheel-dir=/wheels -r requirements-common.lock
+# Extract only the CPU library; do not install its Python dependencies.
+RUN --mount=type=cache,target=/root/.cache/uv \
+    printf '%s\n' 'xgboost-cpu==3.2.0 --hash=sha256:27f1b1642815c23ee73065d5702ad24c1c1649d63e4e2f498dc7e6a961012281 --hash=sha256:78fc90c09d7a1a1603ebb3a1c341689096797160c35a996d6a096b03e20caab4 --hash=sha256:896b9e2bc52ec0921edf92ddd1cebedf47032e94992b7aca0293524d380ce6e9 --hash=sha256:9c10b1653e1a689bf4094a328144cf3633c9be0e5217a76fbdc2fde6abcb2950 --hash=sha256:bfe72e42f73d2c6870a1a8b75324d56ae86ddad9abd4dccefeb36f2c3196dd48' \
+    | uv pip install --system --no-deps --require-hashes -r -
+COPY scripts/export_bundle.py ./export_bundle.py
+RUN python -c "from export_bundle import export_library; export_library('/export/libs')"
+COPY requirements-api.txt ./
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv venv --no-managed-python /opt/runtime \
+    && uv pip install --python /opt/runtime/bin/python --require-hashes -r requirements-api.txt
 
-FROM common-wheels AS api-wheels
-COPY requirements-serving.lock .
-RUN --mount=type=cache,target=/root/.cache/pip \
-    python -m pip wheel --only-binary=:all: --require-hashes --timeout 120 \
-    --retries 10 --resume-retries 10 --find-links=/wheels --wheel-dir=/wheels \
-    -r requirements-serving.lock
-
-FROM common-wheels AS frontend-wheels
-COPY requirements-ui.lock .
-RUN --mount=type=cache,target=/root/.cache/pip \
-    python -m pip wheel --only-binary=:all: --require-hashes --timeout 120 \
-    --retries 10 --resume-retries 10 --find-links=/wheels --wheel-dir=/wheels \
-    -r requirements-ui.lock
-
-FROM ${PYTHON_IMAGE} AS shared-runtime
+FROM ${PYTHON_IMAGE} AS api
 WORKDIR /app
-ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_DISABLE_PIP_VERSION_CHECK=1
-COPY requirements-common.lock /tmp/requirements-common.lock
-COPY scripts/prune_runtime.py /usr/local/bin/prune-runtime.py
-RUN --mount=from=common-wheels,source=/wheels,target=/wheels \
-    python -m pip install --no-index --no-compile --require-hashes \
-    --find-links=/wheels -r /tmp/requirements-common.lock \
-    && python -m pip check \
-    && python /usr/local/bin/prune-runtime.py
+ENV PATH=/opt/runtime/bin:$PATH PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 \
+    CHURN_PROJECT_ROOT=/app XGBOOST_LIBRARY_PATH=/opt/xgboost/libxgboost.so \
+    LD_LIBRARY_PATH=/opt/xgboost
 RUN useradd --create-home appuser
-
-FROM shared-runtime AS frontend
-COPY requirements-ui.lock /tmp/requirements-ui.lock
-RUN --mount=from=frontend-wheels,source=/wheels,target=/wheels \
-    python -m pip install --no-index --no-compile --require-hashes \
-    --find-links=/wheels -r /tmp/requirements-ui.lock \
-    && python -m pip check \
-    && python /usr/local/bin/prune-runtime.py
-COPY src/__init__.py ./src/__init__.py
-COPY src/api/__init__.py src/api/schemas.py ./src/api/
-COPY src/ui ./src/ui
-COPY .streamlit ./.streamlit
-USER appuser
-EXPOSE 8501
-HEALTHCHECK --interval=15s --timeout=5s --start-period=30s --retries=3 \
-    CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8501/_stcore/health', timeout=3)"
-CMD ["python", "-m", "streamlit", "run", "src/ui/app.py", "--server.address=0.0.0.0", "--server.port=8501"]
-
-# Keep API last so a plain `docker build .` still builds the backend.
-FROM shared-runtime AS api
-RUN apt-get update && apt-get install -y --no-install-recommends libgomp1 \
-    && rm -rf /var/lib/apt/lists/*
-COPY requirements-serving.lock /tmp/requirements-serving.lock
-RUN --mount=from=api-wheels,source=/wheels,target=/wheels \
-    python -m pip install --no-index --no-compile --require-hashes \
-    --find-links=/wheels -r /tmp/requirements-serving.lock \
-    && python -m pip check \
-    && python /usr/local/bin/prune-runtime.py
+COPY --from=builder /opt/runtime /opt/runtime
+COPY --from=builder /export/libs /opt/xgboost
+COPY deploy/model ./deploy/model
 COPY src/__init__.py ./src/__init__.py
 COPY src/api ./src/api
 COPY src/utils ./src/utils
-COPY src/feature_pipeline/__init__.py src/feature_pipeline/preprocess.py ./src/feature_pipeline/
-COPY src/inference_pipeline ./src/inference_pipeline
-COPY models/week5_serving ./models/week5_serving
-ENV CHURN_PROJECT_ROOT=/app
+COPY src/inference_pipeline/__init__.py src/inference_pipeline/predict.py ./src/inference_pipeline/
 USER appuser
 EXPOSE 8000
 HEALTHCHECK --interval=10s --timeout=5s --start-period=30s --retries=3 \

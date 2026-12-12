@@ -1,117 +1,116 @@
-# Deploy one repository to Streamlit Cloud and Render
+# Deploy Streamlit and FastAPI from one repository
 
-Keep the existing Streamlit UI and the smaller native FastAPI backend.
-Both hosts connect to the same GitHub repository; each uses its own entrypoint
-and dependencies. No repository split is required.
+There is one backend and one frontend:
+
+- Locally: the backend runs in Docker; Streamlit runs directly on your computer.
+- Deployed: Render runs the backend; Streamlit Community Cloud runs the frontend.
+- Both cloud services connect to the same GitHub repository and deployment branch.
 
 ```text
-Browser -> Streamlit Community Cloud -> HTTPS -> Render FastAPI -> saved model
-           src/ui/app.py                        Dockerfile.api
+Browser -> Streamlit -> HTTPS -> FastAPI -> saved XGBoost model
 ```
 
-## Files prepared in this repository
+## Local commands
+
+```bash
+make start   # Build/start the backend and remove any old frontend Docker container
+make ui      # In another terminal: install UI dependencies and run Streamlit
+```
+
+Open http://localhost:8501. The UI calls http://localhost:8000.
+Stop the frontend with Ctrl+C in its terminal. `make stop` stops the backend.
+`make ui` installs only the UI requirements into `.venv-ui/`, using Python 3.12.
+The training `.venv/` is separate. No frontend Dockerfile or container is needed.
+
+## Files to keep
 
 | File | Purpose |
 |---|---|
-| `src/ui/requirements.txt` | Cloud installs the UI lockfile instead of the root training dependencies |
-| `src/ui/app.py` | Reads the API URL from Streamlit secrets or the local environment |
-| `Dockerfile.api` and its `.dockerignore` | Builds only the native API runtime, about 217 MB |
-| `deploy/model/*.json` | Model, fitted encoder categories, feature order, and metadata needed for inference |
-| `render.yaml` | Configures the Render backend, port 8000, and `/health` check |
+| `Dockerfile` and `.dockerignore` | The only backend image; excludes UI, data and training tools |
+| `compose.yaml` | Runs only the backend for local use |
+| `render.yaml` | Configures that same backend on Render |
+| `requirements-api.in` / `.txt` | API dependency inputs and generated pinned requirements |
+| `src/ui/requirements.in` / `.txt` | UI dependency inputs and generated pinned requirements |
+| `src/inference_pipeline/predict.py` | The single serving implementation |
+| `deploy/model/*.json` | Model, fitted categories, feature order and metadata |
+| `pyproject.toml` / `uv.lock` | Training and development environment |
 
-The UI does not load a model or run training. Render does not install Streamlit.
-Streamlit Cloud copies the repository but installs only the UI dependency file.
-The API image excludes notebooks, datasets, and training libraries from runtime.
+Keep notebooks, reports, training/feature code and tests in the repository.
+They are not copied into the backend image. Never commit `.venv/`, `.venv-ui/`,
+datasets, caches, `.env` files or `.streamlit/secrets.toml`.
 
-## 1. Make the prepared files available on GitHub
+## 1. Deploy the backend on Render
 
-Review, commit and push the deployment changes to your deployment branch first.
-For this project, select `AbooMardiiyah/churn-prediction-mle` on both hosts.
-Students should select their own copy of the repository and its deployment branch.
+1. Push the deployment files to GitHub. This project's repository is
+   `AbooMardiiyah/churn-prediction-mle`; students should use their own copy.
+2. Sign in at https://dashboard.render.com/ with GitHub.
+3. Select **New > Blueprint**, then the repository and deployment branch.
+4. Review the `churn-api` service from `render.yaml`, choose the Free plan, and deploy.
+5. Copy the service's actual HTTPS URL. Open `/health` and confirm `status: ready`.
+   Open `/docs` and try `/predict` with `examples/customer.json`.
 
-Include `deploy/model/` (four JSON files, about 380 KB), the native inference code,
-API Dockerfile and ignore file, runtime locks, export script, UI changes, and
-`render.yaml`. Original `models/` files remain ignored. Never commit
-`.streamlit/secrets.toml`, `.venv/`, datasets, or caches.
-
-The model JSONs have already been exported. After replacing or retraining the model,
-refresh them from the matching model/encoder bundle and rerun parity checks:
-
-```bash
-uv run python scripts/export_native_bundle.py models/week5_serving deploy/model
-```
-
-## 2. Deploy the backend first: Render
-
-1. Sign in at [Render](https://dashboard.render.com/) using GitHub.
-2. Select **New > Blueprint** and connect the repository and deployment branch.
-3. Render reads `render.yaml`. Review the `churn-api` service and Free plan, then
-   deploy. This uses `Dockerfile.api` with the repository root as build context.
-4. Wait for a successful build and healthy service. Copy its actual public URL,
-   for example `https://churn-api-xxxx.onrender.com`.
-5. Open `<your-api-url>/health`. It should return `status: ready` and a model version.
-   Open `<your-api-url>/docs` and try `/predict` with `examples/customer.json`.
-
-If creating a Web Service manually instead of a Blueprint, use these values:
+For a manually configured Web Service:
 
 | Setting | Value |
 |---|---|
 | Runtime / Language | Docker |
 | Root directory | Leave blank |
-| Dockerfile path | `./Dockerfile.api` |
-| Docker build context | `.` |
-| Docker command override | Leave blank; use the Dockerfile command |
+| Dockerfile path | `./Dockerfile` |
+| Build context | `.` |
+| Command override | Leave blank |
 | Environment variable | `PORT=8000` |
 | Health check path | `/health` |
 
-No image registry or separate API repository is needed.
+If you previously configured `Dockerfile.api`, change that setting to `Dockerfile`
+(or sync the updated Blueprint) before the next deployment.
 
-## 3. Deploy the frontend: Streamlit Community Cloud
+## 2. Deploy the frontend on Streamlit Community Cloud
 
-1. Sign in at [Streamlit Community Cloud](https://share.streamlit.io/) using GitHub.
-2. Create an app from the **same repository and branch** used above.
-3. Set the main file path to `src/ui/app.py`.
-4. In **Advanced settings**, select **Python 3.12** and paste the following into
-   **Secrets**, replacing the example URL with the actual Render service URL:
+1. Sign in at https://share.streamlit.io/ with GitHub.
+2. Create an app from the **same repository and branch** as the backend.
+3. Main file path: `src/ui/app.py`.
+4. In **Advanced settings**, select **Python 3.12** and set **Secrets**:
 
 ```toml
-CHURN_API_URL = "https://churn-api-xxxx.onrender.com"
+CHURN_API_URL = "https://your-actual-backend.onrender.com"
 ```
 
-5. Deploy. Check build logs: dependencies should come from `src/ui/requirements.txt`,
-   which references `requirements-ui.lock`. They should not use the root `uv.lock`
-   containing the development/training stack.
-6. Open the app's `*.streamlit.app` URL. Load sample customers and assess risk.
-   Check one customer and CSV/Excel upload, validation, scoring and downloads.
+5. Deploy. Build logs should select `src/ui/requirements.txt`, which contains only
+   UI dependencies, rather than the root training `uv.lock`.
+6. Open the Streamlit URL. Test sample scoring, a single customer, CSV/Excel upload,
+   validation, scoring and downloads.
 
-Use the public HTTPS backend URL. `localhost` and `http://api:8000` only work in
-their respective local setups. Locally, the existing `CHURN_API_URL` environment
-variable takes precedence over Streamlit secrets; the default is localhost:8000.
-Every UI scoring path uses the same configuration. No frontend Dockerfile is used
-by Community Cloud, and no browser CORS change is needed for server-to-server calls.
+The frontend calls the public HTTPS API URL. `localhost` is only for local use;
+Docker service names are not public URLs. The existing local environment variable
+`CHURN_API_URL` takes precedence over Streamlit Secrets. Single and batch scoring
+use the same configuration. Requests are server-to-server, so browser CORS changes
+are not required for this setup.
 
-## 4. What to expect after deployment
+## Updating the model and dependencies
 
-- Users open the Streamlit URL; the Render URL serves the API and API documentation.
-- Free Render services sleep after 15 idle minutes and take about a minute to wake.
-  Portfolio readiness checks allow 120 seconds. If a first single prediction times
-  out, retry after the API wakes. Open `/health` before a class demonstration.
-- The previous 653 MB frontend Docker image is not uploaded to Streamlit Cloud.
-  Python dependencies and running RAM requirements still apply on that platform.
-- Image storage and running RAM are separate measurements. Check Render's memory
-  graph while scoring before assuming a particular instance size is sufficient.
-- Updating GitHub can rebuild both deployments. A backend URL change also requires
-  updating Streamlit's secrets and restarting that app.
+The four serving JSON files total about 380 KB. After replacing the fitted model
+and encoder, refresh them together and run the inference parity tests:
 
-These files prepare the deployments; no cloud services have been created from this
-workspace, and no current local services have been restarted.
+```bash
+uv run python scripts/export_bundle.py models/week5_serving deploy/model
+uv run pytest tests/test_inference.py
+```
 
-Local verification: API deployment image built at 217 MB; 28 tests passed, including
-native prediction parity and exported-bundle checks. Live checks passed for API
-health/docs/single/batch/validation and Streamlit Secrets configuration for both
-single and portfolio scoring. The Cloud requirements path also resolved correctly.
+Edit runtime dependency inputs in the two `.in` files, then run `make lock`.
+Commit both inputs and generated `.txt` files. Keep training dependencies in
+`pyproject.toml` and `uv.lock`. The backend's XGBoost CPU wheel is pinned separately
+in its Docker builder; changing it requires updating its version and hashes there.
 
-Official references (checked 2026-12-12):
+## Hosting expectations
+
+Free Render services sleep after 15 idle minutes and can take about a minute to
+wake. Portfolio readiness checks allow 120 seconds. Retry a first single-customer
+request if it times out during startup; open `/health` before a class demonstration.
+Check actual RAM usage while scoring: image storage is a different measurement.
+GitHub updates can rebuild both deployments. If the backend URL changes, update
+Streamlit Secrets and restart that app.
+
+References checked 2026-12-12:
 [Streamlit dependency selection](https://docs.streamlit.io/deploy/streamlit-community-cloud/deploy-your-app/app-dependencies),
 [Streamlit secrets](https://docs.streamlit.io/deploy/streamlit-community-cloud/deploy-your-app/secrets-management),
 [Render Blueprints](https://render.com/docs/blueprint-spec),

@@ -5,15 +5,13 @@ import json
 from pathlib import Path
 import shutil
 
-import joblib
-
-
 def export_bundle(source, destination):
+    import joblib  # Export-time dependency; extracting the CPU library is stdlib-only.
     source, destination = Path(source), Path(destination)
     encoder = joblib.load(source / "encoder.joblib")
     if (encoder.drop is not None or encoder.min_frequency is not None
             or encoder.max_categories is not None or encoder.handle_unknown != "ignore"):
-        raise ValueError("Native export supports the current fixed-category, no-drop encoder only.")
+        raise ValueError("Export supports the current fixed-category, no-drop encoder only.")
     destination.mkdir(parents=True, exist_ok=True)
     for filename in ("model.json", "metadata.json", "feature_columns.json"):
         shutil.copyfile(source / filename, destination / filename)

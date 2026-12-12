@@ -51,50 +51,44 @@ Predictions come from FastAPI: `/predict` for individuals and `/batch` for uploa
 customers. Larger files are sent in groups of up to 100 customers. Completed batches
 are retained when a later request fails, so retrying assesses only the remaining records.
 
-From the project root, use Make to manage the frontend and API with Docker:
+For local use, Docker runs only the backend. Streamlit runs directly on your
+computer in its own UI environment:
 
 ```bash
-make start   # Build and start both services in the background
-make stop    # Stop both services
-make status  # Show service status
-make logs    # Follow logs; Ctrl+C exits the log viewer
-make build   # Build images without starting services
-make lock    # Regenerate Docker dependency locks after editing requirements
+make start   # Build/start the single backend; remove the old frontend container
+make ui      # In another terminal: install UI dependencies and run Streamlit
 ```
 
-Running `make` or `make help` lists the commands without starting anything.
+Open **http://localhost:8501**. The UI calls **http://localhost:8000**.
+Stop the UI with **Ctrl+C** in its terminal, then run `make stop` to stop the backend.
+`make build`, `make status`, and `make logs` manage the backend without creating a
+second service. Running `make` lists the commands without starting anything.
 
-Open **http://localhost:8501**. One multi-stage `Dockerfile` builds the `api` and
-`frontend` targets. Both inherit the same pinned common dependency layer; each adds
-only its own runtime packages. Compose sets `CHURN_API_URL=http://api:8000` and waits
-for a healthy API. See the [short implementation guide](docs/SHARED_DOCKER_DEPENDENCIES.md).
+There is one backend Dockerfile and one serving implementation,
+`src/inference_pipeline/predict.py`. It uses the saved XGBoost CPU library directly
+and prepares the same 29 model features. The API image is about 217 MB and excludes
+Streamlit, Pandas, NumPy, SciPy, scikit-learn, notebooks, datasets, and training tools.
+The small deployment bundle lives in `deploy/model/`.
 
-Serving uses XGBoost's native TreeSHAP contributions, preserving the explanation
-response without deploying standalone SHAP, Numba, or LLVM. Training dependencies
-remain available in the development environment. Final images omit package test
-suites and PyDeck's Jupyter assets; Streamlit and its required runtime libraries remain.
+Dependencies are separated by purpose:
 
-Runtime inputs live in `requirements-common.txt`, `requirements-serving.txt`, and
-`requirements-ui.txt`. Docker installs their checked-in `.lock` files with hash checks.
-After changing inputs, run `make lock` (requires `uv`), then
-`make build`. The locks target Python 3.12 on Linux x86-64.
+| Environment | Editable inputs | Pinned installation file |
+|---|---|---|
+| API | `requirements-api.in` | `requirements-api.txt` |
+| Streamlit UI | `src/ui/requirements.in` | `src/ui/requirements.txt` |
+| Training/development | `pyproject.toml` | `uv.lock` |
 
-An optional native API image removes the scientific Python stack while retaining
-the trained model and API contract. See the [native runtime guide and commands](docs/LEAN_RUNTIME_BENCHMARK.md).
-The default `make start` continues to use the standard API.
+The `.in` files list direct dependencies; generated `.txt` files include exact
+versions and hashes. After changing runtime inputs, run `make lock` (requires uv).
+The API builder installs only the pinned XGBoost CPU wheel to extract its native
+libraries; its Python dependencies are not installed. The wheel's version and
+accepted hashes are pinned in `Dockerfile`. uv and build dependencies stay outside
+the final image. `make ui` uses `.venv-ui/`, separate from the training `.venv/`.
 
-Cloud deployment uses `Dockerfile.api` and the exported JSON bundle in `deploy/model/`
-for the native API. Streamlit Community Cloud uses `src/ui/app.py` with its adjacent
-`requirements.txt`, and reads the public backend URL from `CHURN_API_URL` in Secrets.
-
-Alternatively, run it locally from the project root:
-
-```bash
-uv pip install --python .venv/bin/python -r requirements-ui.txt
-# Start the API in another terminal:
-# .venv/bin/python -m uvicorn src.api.main:app --host 127.0.0.1 --port 8000
-.venv/bin/python -m streamlit run src/ui/app.py
-```
+For cloud deployment, Render uses `Dockerfile`; Streamlit Community Cloud runs
+`src/ui/app.py` with its adjacent `requirements.txt`. Set `CHURN_API_URL` in Streamlit
+Secrets to the Render service's public HTTPS URL. See the
+[deployment guide](docs/DEPLOYMENT_OPTIONS.md).
 
 Use **Explore sample data** to demonstrate the workspace, or download a CSV/Excel
 template under **Upload customers**. The sample contains synthetic customer details,

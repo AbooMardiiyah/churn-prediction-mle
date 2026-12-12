@@ -2,40 +2,38 @@
 
 COMPOSE ?= docker compose
 
-.PHONY: help start stop build lock status logs build-native start-native
+.PHONY: help start stop build ui lock status logs
 
 help:
 	@printf '%s\n' \
-	  'make start   Build and start the frontend and API in the background' \
-	  'make stop    Stop both services' \
-	  'make build   Build images without starting services' \
-	  'make lock    Regenerate pinned Docker dependencies (requires uv)' \
-	  'make build-native       Build the smaller native API without starting it' \
-	  'make start-native       Opt in to the native API with the existing UI' \
-	  'make status  Show service status, including stopped containers' \
-	  'make logs    Follow frontend and API logs (Ctrl+C to exit)'
+	  'make start   Build/start the Docker backend; remove the old frontend container' \
+	  'make ui      Run Streamlit locally in this terminal (Ctrl+C stops it)' \
+	  'make stop    Stop the Docker backend' \
+	  'make build   Build the backend without starting it' \
+	  'make lock    Regenerate the two runtime dependency files (requires uv)' \
+	  'make status  Show backend status' \
+	  'make logs    Follow backend logs (Ctrl+C exits the log viewer)'
 
 start:
-	$(COMPOSE) up -d --build api frontend
-	@printf '%s\n' 'Frontend: http://localhost:8501' 'API docs: http://localhost:8000/docs'
+	$(COMPOSE) up -d --build --remove-orphans api
+	@printf '%s\n' 'API docs: http://localhost:8000/docs' 'Run make ui in another terminal for the frontend.'
+
+ui:
+	uv venv --allow-existing --python 3.12 .venv-ui
+	uv pip install --python .venv-ui/bin/python --require-hashes -r src/ui/requirements.txt
+	.venv-ui/bin/python -m streamlit run src/ui/app.py --server.address=127.0.0.1
 
 stop:
-	$(COMPOSE) stop frontend api
+	$(COMPOSE) stop api
 
 build:
-	$(COMPOSE) build api frontend
+	$(COMPOSE) build api
 
 lock:
 	python3 scripts/lock_runtime.py
 
-build-native:
-	$(COMPOSE) -f compose.yaml -f compose.native.yaml build api
-
-start-native:
-	$(COMPOSE) -f compose.yaml -f compose.native.yaml up -d --wait api frontend
-
 status:
-	$(COMPOSE) ps -a api frontend
+	$(COMPOSE) ps -a api
 
 logs:
-	$(COMPOSE) logs --follow --tail 100 api frontend
+	$(COMPOSE) logs --follow --tail 100 api

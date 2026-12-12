@@ -1,20 +1,19 @@
 """Run: uv run uvicorn src.api.main:app --host 127.0.0.1 --port 8000"""
 from contextlib import asynccontextmanager
-import os
 from fastapi import FastAPI, HTTPException
 from src.api.schemas import Customer, BatchRequest, Prediction
-if os.environ.get("CHURN_INFERENCE_RUNTIME", "python") == "native":
-    from src.inference_pipeline.native import Predictor, BUNDLE_DIR
-else:
-    from src.inference_pipeline.predict import Predictor, BUNDLE_DIR
+from src.inference_pipeline.predict import Predictor, BUNDLE_DIR
 
 def create_app(bundle_dir=BUNDLE_DIR):
     @asynccontextmanager
     async def lifespan(app):
         # Load once at startup; a missing/broken bundle prevents a falsely healthy server.
         app.state.predictor = Predictor(bundle_dir)
-        yield
-        del app.state.predictor
+        try:
+            yield
+        finally:
+            app.state.predictor.model.close()
+            del app.state.predictor
 
     app = FastAPI(title="Churn Prediction API", version="0.1.0", lifespan=lifespan)
 
