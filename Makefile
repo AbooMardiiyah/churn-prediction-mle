@@ -2,7 +2,7 @@
 
 COMPOSE ?= docker compose
 
-.PHONY: help start stop build lock status logs build-native start-native build-experiments
+.PHONY: help start stop build lock status logs build-native start-native
 
 help:
 	@printf '%s\n' \
@@ -12,7 +12,6 @@ help:
 	  'make lock    Regenerate pinned Docker dependencies (requires uv)' \
 	  'make build-native       Build the smaller native API without starting it' \
 	  'make start-native       Opt in to the native API with the existing UI' \
-	  'make build-experiments  Build both optional size experiments' \
 	  'make status  Show service status, including stopped containers' \
 	  'make logs    Follow frontend and API logs (Ctrl+C to exit)'
 
@@ -34,9 +33,6 @@ build-native:
 
 start-native:
 	$(COMPOSE) -f compose.yaml -f compose.native.yaml up -d --wait api frontend
-
-build-experiments:
-	$(COMPOSE) -f compose.experiments.yaml build
 
 status:
 	$(COMPOSE) ps -a api frontend

@@ -1,4 +1,4 @@
-"""Experimental inference using the official XGBoost C API and standard Python.
+"""Inference using the official XGBoost C API and standard Python.
 
 No NumPy, Pandas, SciPy, scikit-learn, or Python XGBoost package is imported.
 """

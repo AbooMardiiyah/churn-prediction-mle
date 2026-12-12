@@ -80,7 +80,7 @@ After changing inputs, run `make lock` (requires `uv`), then
 `make build`. The locks target Python 3.12 on Linux x86-64.
 
 An optional native API image removes the scientific Python stack while retaining
-the trained model and API contract. See the [size benchmark and opt-in commands](docs/LEAN_RUNTIME_BENCHMARK.md).
+the trained model and API contract. See the [native runtime guide and commands](docs/LEAN_RUNTIME_BENCHMARK.md).
 The default `make start` continues to use the standard API.
 
 Cloud deployment uses `Dockerfile.api` and the exported JSON bundle in `deploy/model/`

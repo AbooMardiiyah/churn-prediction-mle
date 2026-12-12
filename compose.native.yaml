@@ -3,6 +3,6 @@ services:
   api:
     build:
       context: .
-      dockerfile: Dockerfile.experiments
-      target: api-native
+      dockerfile: Dockerfile.api
+      target: api
     image: churn-api:native
