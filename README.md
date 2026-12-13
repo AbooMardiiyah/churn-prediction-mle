@@ -75,6 +75,8 @@ Its image measured about **217 MB on Linux x86-64 with Python 3.12**. It exclude
 Streamlit, scientific Python packages, notebooks, datasets and training tools.
 Image storage and running RAM are separate measurements.
 
+For students: [instructions to give your assistant to shrink the backend image](docs/SMALL_BACKEND_IMAGE.md).
+
 ## Dependencies
 
 | Environment | Editable inputs | Pinned installation file |
