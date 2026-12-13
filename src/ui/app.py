@@ -1,7 +1,13 @@
 """Streamlit frontend: run make ui from the repository root; the API runs in Docker."""
 from io import BytesIO
 from pathlib import Path
+import sys
 from typing import get_args
+
+# Cloud can launch this nested script without putting the repository on sys.path.
+PROJECT_ROOT = str(Path(__file__).resolve().parents[2])
+if PROJECT_ROOT not in sys.path:
+    sys.path.insert(0, PROJECT_ROOT)
 
 import pandas as pd
 import streamlit as st

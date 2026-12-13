@@ -72,7 +72,8 @@ If you previously configured `Dockerfile.api`, change that setting to `Dockerfil
 1. Sign in at [Streamlit Community Cloud](https://share.streamlit.io/) with GitHub.
 2. Create an app from the **same repository and branch** as the backend.
 3. Main file path: `src/ui/app.py`.
-4. In **Advanced settings**, select **Python 3.12** and set **Secrets**:
+4. Before clicking Deploy, open **Advanced settings**, explicitly select
+   **Python 3.12**, and set **Secrets**. Do not rely on the platform's default:
 
 ```toml
 CHURN_API_URL = "https://your-actual-backend.onrender.com"
@@ -91,6 +92,31 @@ Docker service names are not public URLs. The existing local environment variabl
 `CHURN_API_URL` takes precedence over Streamlit Secrets. Single and batch scoring
 use the same configuration. Requests are server-to-server, so browser CORS changes
 are not required for this setup.
+
+## Recover from a failed Streamlit deployment
+
+If Cloud reports `ModuleNotFoundError: No module named 'src'`, use the latest
+`main` branch. The entrypoint explicitly adds the repository root to Python's
+import path before loading shared modules. Keep `src/ui/app.py` as the main file;
+installing the root training project is unnecessary. Reboot the app if it has
+not picked up the new commit.
+
+If the logs also show Python 3.14, redeploy on the tested Python 3.12 setup:
+
+1. Save the existing app URL and Secrets from its settings.
+2. Delete only the failed Streamlit app from its workspace menu. Keep the GitHub
+   repository and Render service.
+3. Create the app again using the same repository, branch `main`, and entrypoint
+   `src/ui/app.py`. Reuse the saved subdomain if desired.
+4. Before deploying, open Advanced settings, choose Python 3.12, restore
+   `CHURN_API_URL` with the public Render base URL, and save.
+5. Deploy. Confirm `/health` on Render returns `status: ready`, then load sample
+   customers in Streamlit and assess their risk.
+
+Streamlit currently requires deleting and redeploying an app to change its Python
+version; rebooting preserves the existing version. See
+[Python version changes](https://docs.streamlit.io/deploy/streamlit-community-cloud/manage-your-app/upgrade-python)
+and [rebooting an app](https://docs.streamlit.io/deploy/streamlit-community-cloud/manage-your-app/reboot-your-app).
 
 ## Updating the model and dependencies
 
@@ -116,7 +142,7 @@ Check actual RAM usage while scoring: image storage is a different measurement.
 GitHub updates can rebuild both deployments. If the backend URL changes, update
 Streamlit Secrets and restart that app.
 
-References checked 2026-12-12:
+References checked 2026-12-13:
 [Streamlit dependency selection](https://docs.streamlit.io/deploy/streamlit-community-cloud/deploy-your-app/app-dependencies),
 [Streamlit secrets](https://docs.streamlit.io/deploy/streamlit-community-cloud/deploy-your-app/secrets-management),
 [Render Blueprints](https://render.com/docs/blueprint-spec),
